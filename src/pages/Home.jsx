@@ -1,11 +1,6 @@
 import { motion } from 'framer-motion'
 import {
-  ArrowRight,
-  ArrowUpRight,
-  Code2,
-  Palette,
-  Smartphone,
-  Sparkles,
+  ArrowRight, ArrowUpRight, Code2, Palette, Smartphone, Sparkles,
 } from 'lucide-react'
 
 import '../styles/Home.css'

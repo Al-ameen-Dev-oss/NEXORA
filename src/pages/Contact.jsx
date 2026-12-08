@@ -1,3 +1,4 @@
+
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import {
@@ -13,7 +14,6 @@ import {
 } from 'lucide-react'
 
 import emailjs from '@emailjs/browser'
-
 import { supabase } from '../lib/supabase'
 
 import '../styles/contact.css'
@@ -44,7 +44,14 @@ export default function Contact() {
   async function handleSubmit(e) {
     e.preventDefault()
 
-    if (!form.name.trim() || !form.email.trim() || !form.message.trim()) {
+    if (loading) return
+
+    const name = form.name.trim()
+    const email = form.email.trim()
+    const message = form.message.trim()
+    const project = form.project || 'General Inquiry'
+
+    if (!name || !email || !message) {
       setErrorMessage('Please complete all required fields.')
       return
     }
@@ -57,43 +64,32 @@ export default function Contact() {
     )}`
 
     try {
-      const { error } = await supabase
+      // STEP 1: SAVE REQUEST TO SUPABASE
+
+      const { data, error } = await supabase
         .from('requests')
-        .insert([
-          {
-            request_code: generatedCode,
-            name: form.name.trim(),
-            email: form.email.trim(),
-            service: form.project || 'General Inquiry',
-            message: form.message.trim(),
-            status: 'pending',
-          },
-        ])
+        .insert({
+          request_code: generatedCode,
+          name,
+          email,
+          service: project,
+          message,
+          status: 'pending',
+        })
+        .select('request_code')
+        .single()
 
       if (error) {
-        console.error('Supabase submission error:', error)
-
-        setErrorMessage(
-          'We could not send your request. Please try again.'
-        )
-
-        return
+        console.error('Supabase error:', error)
+        throw new Error(error.message || 'Unable to save your request.')
       }
 
-await emailjs.send(
-  'service_kbgi6vp',
-  'template_7t02vrj',
-  {
-    name: form.name.trim(),
-    email: form.email.trim(),
-    project: form.project || 'General Inquiry',
-    message: form.message.trim(),
-    request_code: generatedCode,
-  },
-  'HWTuHh2I-qe3UmkYi'
-)
+      // STEP 2: SHOW SUCCESS IMMEDIATELY
+      // EmailJS must not prevent a successfully saved request.
 
-      setRequestCode(generatedCode)
+      const savedCode = data?.request_code || generatedCode
+
+      setRequestCode(savedCode)
       setSubmitted(true)
 
       setForm({
@@ -102,11 +98,31 @@ await emailjs.send(
         project: '',
         message: '',
       })
+
+      // STEP 3: SEND EMAIL IN THE BACKGROUND
+
+      emailjs.send(
+        'service_kbgi6vp',
+        'template_7t02vrj',
+        {
+          name,
+          email,
+          project,
+          message,
+          request_code: savedCode,
+        },
+        'HWTuHh2I-qe3UmkYi'
+      ).then(() => {
+        console.log('Confirmation email sent successfully.')
+      }).catch((emailError) => {
+        console.error('EmailJS error:', emailError)
+      })
+
     } catch (error) {
-      console.error('Unexpected submission error:', error)
+      console.error('Request submission failed:', error)
 
       setErrorMessage(
-        'Something went wrong. Please try again.'
+        error.message || 'We could not save your request. Please try again.'
       )
     } finally {
       setLoading(false)
@@ -116,7 +132,6 @@ await emailjs.send(
   async function copyRequestCode() {
     try {
       await navigator.clipboard.writeText(requestCode)
-
       setCopied(true)
 
       setTimeout(() => {
@@ -124,6 +139,7 @@ await emailjs.send(
       }, 2000)
     } catch (error) {
       console.error('Copy failed:', error)
+      setErrorMessage('Unable to copy the request code.')
     }
   }
 
@@ -137,22 +153,15 @@ await emailjs.send(
   return (
     <div className="contact-page">
 
-      {/* =========================
-          HERO
-      ========================= */}
-
       <section className="contact-hero">
         <div className="container">
-
           <motion.div
             className="contact-hero-content"
             initial={{ opacity: 0, y: 25 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7 }}
           >
-            <span className="section-eyebrow">
-              GET IN TOUCH
-            </span>
+            <span className="section-eyebrow">GET IN TOUCH</span>
 
             <h1>
               Let's make
@@ -164,18 +173,11 @@ await emailjs.send(
               Tell us a little about it and we'll get back to you.
             </p>
           </motion.div>
-
         </div>
       </section>
 
-      {/* =========================
-          CONTACT
-      ========================= */}
-
       <section className="contact-section section">
         <div className="container contact-grid">
-
-          {/* CONTACT INFO */}
 
           <motion.div
             className="contact-info"
@@ -183,9 +185,7 @@ await emailjs.send(
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true }}
           >
-            <span className="section-eyebrow">
-              CONTACT DETAILS
-            </span>
+            <span className="section-eyebrow">CONTACT DETAILS</span>
 
             <h2>
               Tell us what
@@ -200,29 +200,20 @@ await emailjs.send(
             </p>
 
             <div className="contact-details">
-
-              <a
-                href="mailto:hello@nexora.com"
-                className="contact-detail"
-              >
+              <a href="mailto:hello@nexora.com" className="contact-detail">
                 <div className="contact-icon">
                   <Mail size={18} />
                 </div>
-
                 <div>
                   <span>Email</span>
                   <strong>hello@nexora.com</strong>
                 </div>
               </a>
 
-              <a
-                href="tel:+2340000000000"
-                className="contact-detail"
-              >
+              <a href="tel:+2340000000000" className="contact-detail">
                 <div className="contact-icon">
                   <Phone size={18} />
                 </div>
-
                 <div>
                   <span>Phone</span>
                   <strong>+234 000 000 0000</strong>
@@ -233,19 +224,13 @@ await emailjs.send(
                 <div className="contact-icon">
                   <MapPin size={18} />
                 </div>
-
                 <div>
                   <span>Location</span>
                   <strong>Nigeria</strong>
                 </div>
               </div>
-
             </div>
           </motion.div>
-
-          {/* =========================
-              FORM
-          ========================= */}
 
           <motion.div
             className="contact-form-wrapper"
@@ -255,49 +240,34 @@ await emailjs.send(
           >
 
             {submitted ? (
-
-              /* =========================
-                 SUCCESS
-              ========================= */
-
               <div className="success-message">
 
                 <div className="success-icon-wrapper">
                   <CheckCircle2 size={30} />
                 </div>
 
-                <span className="success-label">
-                  REQUEST SENT
-                </span>
+                <span className="success-label">REQUEST RECEIVED</span>
 
-                <h2>
-                  Message received.
-                </h2>
+                <h2>Message received.</h2>
 
                 <p className="success-description">
-                  Your project request has been submitted
-                  successfully and is currently being reviewed.
+                  Your project request has been saved successfully
+                  and is currently awaiting review.
                 </p>
 
-                {/* REQUEST CODE */}
-
                 <div className="request-code-box">
-
                   <span className="request-code-label">
                     YOUR REQUEST CODE
                   </span>
 
                   <div className="request-code-row">
-
                     <strong className="request-code">
                       {requestCode}
                     </strong>
 
                     <button
                       type="button"
-                      className={`copy-code-button ${
-                        copied ? 'copied' : ''
-                      }`}
+                      className={`copy-code-button ${copied ? 'copied' : ''}`}
                       onClick={copyRequestCode}
                       aria-label="Copy request code"
                     >
@@ -313,12 +283,8 @@ await emailjs.send(
                         </>
                       )}
                     </button>
-
                   </div>
-
                 </div>
-
-                {/* STATUS */}
 
                 <div className="pending-status">
                   <span className="status-dot" />
@@ -331,10 +297,7 @@ await emailjs.send(
                   address to check your request status.
                 </p>
 
-                {/* ACTION BUTTONS */}
-
                 <div className="success-actions">
-
                   <a
                     href="/track"
                     className="btn btn-primary success-track-button"
@@ -351,29 +314,14 @@ await emailjs.send(
                     Send another message
                     <ArrowRight size={17} />
                   </button>
-
                 </div>
-
               </div>
-
             ) : (
-
-              /* =========================
-                 FORM
-              ========================= */
-
-              <form
-                className="contact-form"
-                onSubmit={handleSubmit}
-              >
+              <form className="contact-form" onSubmit={handleSubmit}>
 
                 <div className="form-row">
-
                   <div className="form-group">
-                    <label htmlFor="name">
-                      Your name
-                    </label>
-
+                    <label htmlFor="name">Your name</label>
                     <input
                       id="name"
                       name="name"
@@ -387,10 +335,7 @@ await emailjs.send(
                   </div>
 
                   <div className="form-group">
-                    <label htmlFor="email">
-                      Email address
-                    </label>
-
+                    <label htmlFor="email">Email address</label>
                     <input
                       id="email"
                       name="email"
@@ -402,14 +347,10 @@ await emailjs.send(
                       required
                     />
                   </div>
-
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="project">
-                    What do you need?
-                  </label>
-
+                  <label htmlFor="project">What do you need?</label>
                   <select
                     id="project"
                     name="project"
@@ -417,37 +358,17 @@ await emailjs.send(
                     onChange={handleChange}
                     disabled={loading}
                   >
-                    <option value="">
-                      Select a service
-                    </option>
-
-                    <option value="Web Development">
-                      Web Development
-                    </option>
-
-                    <option value="UI / UX Design">
-                      UI / UX Design
-                    </option>
-
-                    <option value="Mobile Experience">
-                      Mobile Experience
-                    </option>
-
-                    <option value="Digital Product">
-                      Digital Product
-                    </option>
-
-                    <option value="General Inquiry">
-                      General Inquiry
-                    </option>
+                    <option value="">Select a service</option>
+                    <option value="Web Development">Web Development</option>
+                    <option value="UI / UX Design">UI / UX Design</option>
+                    <option value="Mobile Experience">Mobile Experience</option>
+                    <option value="Digital Product">Digital Product</option>
+                    <option value="General Inquiry">General Inquiry</option>
                   </select>
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="message">
-                    Tell us about it
-                  </label>
-
+                  <label htmlFor="message">Tell us about it</label>
                   <textarea
                     id="message"
                     name="message"
@@ -461,12 +382,10 @@ await emailjs.send(
                 </div>
 
                 {errorMessage && (
-                  <div className="form-error">
+                  <div className="form-error" role="alert">
                     {errorMessage}
                   </div>
                 )}
-
-                {/* SEND BUTTON */}
 
                 <button
                   type="submit"
@@ -475,11 +394,8 @@ await emailjs.send(
                 >
                   {loading ? (
                     <>
-                      <Loader2
-                        size={17}
-                        className="spin"
-                      />
-                      Sending...
+                      <Loader2 size={17} className="spin" />
+                      Saving request...
                     </>
                   ) : (
                     <>
@@ -490,14 +406,11 @@ await emailjs.send(
                 </button>
 
               </form>
-
             )}
 
           </motion.div>
-
         </div>
       </section>
-
     </div>
   )
 }
